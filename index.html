@@ -51,14 +51,14 @@
   const T = {
     horses: {
       table: "horses",
-      from: r => ({name:r.name, riders:r.riders || []}),
-      to:   d => pick({name:d.name, riders:d.riders}),
+      from: r => ({name:r.name, riders:r.riders || [], kind:r.kind || "horse"}),
+      to:   d => pick({name:d.name, riders:d.riders, kind:d.kind}),
       order: {name:"name"}
     },
     bookings: {
       table: "bookings",
-      from: r => ({horseId:r.horse_id, date:r.date, start:hhmm(r.start_time), end:hhmm(r.end_time), rider:r.rider, note:r.note || "", createdAt:r.created_at}),
-      to:   d => pick({horse_id:d.horseId, date:d.date, start_time:d.start, end_time:d.end, rider:d.rider, note:d.note}),
+      from: r => ({horseId:r.horse_id, date:r.date, start:hhmm(r.start_time), end:hhmm(r.end_time), rider:r.rider, note:r.note || "", withHorse:r.with_horse || "", createdAt:r.created_at}),
+      to:   d => pick({horse_id:d.horseId, date:d.date, start_time:d.start, end_time:d.end, rider:d.rider, note:d.note, with_horse:d.withHorse || undefined}),
       order: {createdAt:"created_at", date:"date"}
     },
     notes: {
@@ -387,7 +387,7 @@
       const field = input.closest(".field"), oldHint = field.nextElementSibling;
       field.hidden = true; if(oldHint && oldHint.classList.contains("hint")) oldHint.hidden = true;
       const box = document.createElement("div");
-      box.className = "field";
+      box.className = "field"; box.id = "rpickWrap";
       box.innerHTML = '<span class="flabel">Ryttare (valfritt)</span><div class="rpick" id="rpick"></div><p class="hint" style="margin:0">Bocka i vilka som rider hästen. Du kan ändra det senare med Ändra.</p>';
       field.after(box);
       let people = [];
@@ -431,7 +431,7 @@
         horseRiders.forEach(o => g.append(o)); sel.insertBefore(g, other);
       }
       if(extra.length){
-        const g = document.createElement("optgroup"); g.label = "Övriga i stallet";
+        const g = document.createElement("optgroup"); g.label = horseRiders.length ? "Övriga i stallet" : "Alla i stallet";
         extra.forEach(n => g.append(new Option(n, n))); sel.insertBefore(g, other);
       }
       const mine = me && me.name;
@@ -682,12 +682,12 @@
     async function loadFeedAdmin(){
       const [sl, ho, pl, no] = await Promise.all([
         sb.from("feed_slots").select("*").order("sort").order("created_at"),
-        sb.from("horses").select("id,name").order("name"),
+        sb.from("horses").select("id,name,kind").order("name"),
         sb.from("feed_plan").select("horse_id,slot,amount"),
         sb.from("feed_notes").select("horse_id,note")
       ]);
       if(sl.error){ admErr(/relation|schema cache|does not exist/i.test(sl.error.message) ? "Kör 06_fodring.sql i Supabase först." : "Kunde inte hämta fodringen."); return; }
-      fa.slots = sl.data; fa.horses = ho.data || [];
+      fa.slots = sl.data; fa.horses = (ho.data || []).filter(h => h.kind !== "paddock");
       fa.plan = {}; (pl.data || []).forEach(r => fa.plan[r.horse_id + "_" + r.slot] = r.amount);
       fa.notes = {}; (no.data || []).forEach(r => fa.notes[r.horse_id] = r.note);
       renderFeedAdmin();
@@ -1304,6 +1304,36 @@ dialog{border-radius:12px;border:2px solid var(--rope);box-shadow:6px 6px 0 rgba
 .fplist b{font-family:var(--display)}
 .fplist .amt{white-space:pre-wrap;overflow-wrap:anywhere}
 .fplist .fnote{grid-column:2;font-size:13px;color:var(--muted);font-style:italic}
+ /* paddock */
+.anl{display:flex;flex-direction:column;gap:12px}
+.anl[hidden]{display:none!important}
+.anl-h{font-family:var(--display);font-weight:700;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:2px 0 -4px}
+.anl-board{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:14px}
+.horse.paddock{background:linear-gradient(180deg,#e7edd2 0%,#f1f3e2 100%);border:none;outline:none;box-shadow:var(--shadow);position:relative;padding-top:30px}
+.horse.paddock::before{content:"";position:absolute;left:12px;right:12px;top:9px;height:14px;pointer-events:none;border-radius:2px;
+  background:repeating-linear-gradient(90deg,#7a5232 0 6px,transparent 6px 46px),linear-gradient(#a0703f,#a0703f) 0 3px/100% 3px no-repeat,linear-gradient(#a0703f,#a0703f) 0 9px/100% 3px no-repeat}
+.horse.paddock.busy{box-shadow:var(--shadow),inset 0 0 0 2px var(--busy)}
+.paddock .plate::before{content:""!important;background:#4f7a3a url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fdf6e8' stroke-width='2.2' stroke-linecap='round'%3E%3Cpath d='M4 5v15M10 5v15M16 5v15M22 5v15'/%3E%3Cpath d='M2 9h22M2 15h22'/%3E%3C/svg%3E") center/58% no-repeat!important;box-shadow:inset 0 0 0 2px #f1f3e2,0 0 0 1.5px #4f7a3a!important}
+.paddock .ptitle{display:flex;flex-direction:column;align-items:flex-start;min-width:0}
+.paddock h2{color:#2f4a22;overflow-wrap:normal;word-break:keep-all}
+.paddock .hhead{flex-wrap:wrap;row-gap:8px}
+.paddock .plate{flex:1 1 auto;min-width:0}
+.paddock .ptag{display:inline-block;margin:0 0 3px;font-family:var(--body);font-size:10.5px;font-weight:700;letter-spacing:.1em;color:#fdf6e8;background:#4f7a3a;border-radius:4px;padding:2px 7px;line-height:1.4}
+.paddock .timeline .blk{background:#4f7a3a}
+.paddock .blist li{background:#e2e8c9}
+.paddock .blist li.live{background:var(--busy-bg)}
+.paddock .btn.primary,.btn.primary.padbtn{background:#4f7a3a;border-color:#4f7a3a;box-shadow:2px 2px 0 #2f4a22;color:#fdf6e8}
+.also{display:flex;flex-direction:column;gap:6px}
+.also[hidden]{display:none!important}
+.alsolist{display:flex;flex-direction:column;gap:6px}
+.field .alsoitem,.alsoitem{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1.5px solid #b9c79a;border-radius:8px;background:#eef2df;cursor:pointer;
+  text-transform:none;letter-spacing:0;font-size:15px;color:var(--fg)}
+.alsoitem input{width:20px;height:20px;accent-color:#4f7a3a;margin:0;flex:0 0 auto}
+.alsoitem .an{font-weight:700;color:#2f4a22}
+.alsoitem .ast{margin-left:auto;font-size:12.5px;font-weight:700;text-align:right}
+.alsoitem .ast.free{color:#3d6b34}
+.alsoitem .ast.busy{color:var(--busy)}
+.alsoitem.off{opacity:.75;cursor:not-allowed;background:var(--surface-2);border-color:var(--line)}
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:999px;font-weight:600;font-size:14px;z-index:10}
 @media (prefers-reduced-motion:no-preference){.horse{transition:border-color .2s}}
 </style>
@@ -1339,6 +1369,11 @@ dialog{border-radius:12px;border:2px solid var(--rope);box-shadow:6px 6px 0 rgba
 
   <div id="tab-bokningar" class="panel">
     <div class="summary" id="summary"></div>
+    <section class="anl" id="anl" hidden aria-label="Anläggning">
+      <h3 class="anl-h">Anläggning</h3>
+      <div class="anl-board" id="anlBoard"></div>
+      <h3 class="anl-h">Hästar</h3>
+    </section>
     <main class="board" id="board" aria-live="polite"></main>
   </div>
 
@@ -1395,10 +1430,11 @@ dialog{border-radius:12px;border:2px solid var(--rope);box-shadow:6px 6px 0 rgba
 
 <dialog id="bookDlg">
   <form class="sheet" id="bookForm" method="dialog">
-    <h3>Boka häst</h3>
+    <h3 id="bookTitle">Boka häst</h3>
     <p class="sub" id="bookSub"></p>
-    <div class="field"><label for="bHorse">Häst</label><select id="bHorse" required></select></div>
-    <div class="field"><label for="bRider">Ryttare</label><select id="bRider"></select></div>
+    <div class="field"><label for="bHorse" id="bHorseLbl">Häst</label><select id="bHorse" required></select></div>
+    <div class="field"><label for="bRider" id="bRiderLbl">Ryttare</label><select id="bRider"></select></div>
+    <div class="field" id="pHorseWrap" hidden><label for="pHorse">Med häst (valfritt)</label><select id="pHorse"></select></div>
     <div class="field" id="otherWrap" hidden><label for="bOther">Namn</label><input id="bOther" maxlength="40" placeholder="Vem rider?"></div>
     <div class="field"><label for="bDate">Datum</label><input id="bDate" type="date" required></div>
     <div class="row2">
@@ -1406,6 +1442,7 @@ dialog{border-radius:12px;border:2px solid var(--rope);box-shadow:6px 6px 0 rgba
       <div class="field"><label for="bEnd">Till</label><input id="bEnd" type="time" step="900" required></div>
     </div>
     <div class="field"><label for="bNote">Notering (valfritt)</label><input id="bNote" maxlength="80" placeholder="t.ex. Dressyrlektion, uteritt"></div>
+    <div class="also" id="alsoWrap" hidden><span class="flabel">Boka även</span><div class="alsolist" id="alsoList"></div></div>
     <p class="err" id="bErr" hidden></p>
     <div class="actions">
       <button class="btn" type="button" id="bCancel">Avbryt</button>
@@ -1418,10 +1455,11 @@ dialog{border-radius:12px;border:2px solid var(--rope);box-shadow:6px 6px 0 rgba
 
 <dialog id="manageDlg">
   <div class="sheet">
-    <h3>Hästar &amp; ryttare</h3>
+    <h3>Hästar &amp; paddock</h3>
     <ul class="manage-list" id="mList"></ul>
     <form id="mForm" style="display:flex;flex-direction:column;gap:10px">
-      <div class="field"><label for="mName">Hästens namn</label><input id="mName" maxlength="40" required placeholder="t.ex. Bamse"></div>
+      <div class="field"><label for="mKind">Typ</label><select id="mKind"><option value="horse">Häst</option><option value="paddock">Paddock</option></select></div>
+      <div class="field"><label for="mName">Namn</label><input id="mName" maxlength="40" required placeholder="t.ex. Bamse"></div>
       <div class="field"><label for="mRiders">Ryttare</label><input id="mRiders" maxlength="200" placeholder="Anna, Ellen, Sara"></div>
       <p class="hint">Skriv flera ryttare med komma emellan.</p>
       <p class="err" id="mErr" hidden></p>
@@ -1490,22 +1528,27 @@ dialog{border-radius:12px;border:2px solid var(--rope);box-shadow:6px 6px 0 rgba
 
   function dayBookings(hid){return bookings.filter(b=>b.horseId===hid&&b.date===selected).sort((a,b)=>a.start.localeCompare(b.start))}
 
+  const isPad=h=>h&&h.kind==="paddock";
+  const realHorses=()=>horses.filter(h=>!isPad(h));
+  const pads=()=>horses.filter(isPad);
   function renderSummary(){
     const d=fromIso(selected);
     const label=`${DOW[d.getDay()]} ${d.getDate()} ${MON[d.getMonth()]}`;
-    const free=horses.filter(h=>dayBookings(h.id).length===0).length;
-    $("summary").innerHTML=horses.length?
+    const hs=realHorses();
+    const free=hs.filter(h=>dayBookings(h.id).length===0).length;
+    $("summary").innerHTML=hs.length?
       `<span><strong>${label.charAt(0).toUpperCase()+label.slice(1)}</strong></span>
-       <span><strong>${horses.length-free}</strong> av ${horses.length} hästar har bokningar</span>
+       <span><strong>${hs.length-free}</strong> av ${hs.length} hästar har bokningar</span>
        <span class="legend"><span><i style="background:var(--block)"></i>Bokad tid</span><span><i style="background:var(--busy)"></i>Nu</span></span>`
       :`<span><strong>${label.charAt(0).toUpperCase()+label.slice(1)}</strong></span>`;
   }
 
   function renderBoard(){
     const board=$("board");
-    if(!db){board.innerHTML="";return}
+    if(!db){board.innerHTML="";$("anl").hidden=true;return}
     if(!loaded.h){board.innerHTML='<p class="emptyday">Hämtar stallet…</p>';return}
     if(!horses.length){
+      $("anl").hidden=true;
       board.innerHTML=`<div class="empty" style="grid-column:1/-1"><h2>Stallet är tomt än så länge</h2>
         <p>Lägg till hästarna och deras ryttare, så dyker de upp här med en tidslinje för varje dag.</p>
         ${canWrite?'<button class="btn primary" type="button" data-act="manage">Lägg till första hästen</button>':""}</div>`;
@@ -1516,11 +1559,12 @@ dialog{border-radius:12px;border:2px solid var(--rope);box-shadow:6px 6px 0 rgba
     const pct=m=>Math.max(0,Math.min(100,(m-DAY_START*60)/span*100));
     /* hästar med bokningar den valda dagen först, sedan resten; båda grupperna i bokstavsordning */
     const byName=(x,y)=>String(x.name||"").localeCompare(String(y.name||""),"sv",{sensitivity:"base"});
-    const sorted=horses.slice().sort((x,y)=>{
+    const sorted=realHorses().sort((x,y)=>{
       const bx=dayBookings(x.id).length?0:1, by=dayBookings(y.id).length?0:1;
       return bx-by||byName(x,y);
     });
-    board.innerHTML=sorted.map(h=>{
+    const card=h=>{
+      const pad_=isPad(h);
       const bs=dayBookings(h.id);
       const live=isToday?bs.find(b=>toMin(b.start)<=nm&&nm<toMin(b.end)):null;
       let pill;
@@ -1541,8 +1585,15 @@ dialog{border-radius:12px;border:2px solid var(--rope);box-shadow:6px 6px 0 rgba
           ?`<span class="confirm">Avboka?<button class="btn small danger" type="button" data-act="cancel-yes" data-id="${b.id}">Ja</button><button class="btn small" type="button" data-act="cancel-no">Nej</button></span>`
           :`<button class="btn small" type="button" data-act="cancel" data-id="${b.id}">Avboka</button>`;
         return `<li class="${isLive?"live":""}"><span class="time">${b.start}–${b.end}</span>
-          <span class="who"><b>${esc(b.rider)}</b>${b.note?`<span>${esc(b.note)}</span>`:""}</span>${ctl}</li>`}).join("")}</ul>`
+          <span class="who"><b>${esc(b.rider)}${b.withHorse?" med "+esc(b.withHorse):""}</b>${b.note?`<span>${esc(b.note)}</span>`:""}</span>${ctl}</li>`}).join("")}</ul>`
         :'<p class="emptyday">Inga bokningar den här dagen.</p>';
+      if(pad_) return `<article class="horse paddock${live?" busy":""}">
+        <div class="hhead"><div class="plate" data-i="P"><div class="lbl">Anläggning</div><div class="ptitle"><span class="ptag">PADDOCK</span><h2>${esc(h.name)}</h2></div></div>${pill}</div>
+        <div><div class="timeline">${ticks}${blks}${now}</div>
+          <div class="tlabels"><span>${pad(DAY_START)}</span><span>10</span><span>14</span><span>18</span><span>${DAY_END}</span></div></div>
+        ${list}
+        ${canWrite?`<div class="hfoot"><button class="btn primary small" type="button" data-act="book" data-id="${h.id}">Boka ${esc(h.name.toLowerCase())}</button></div>`:""}
+      </article>`;
       return `<article class="horse${live?" busy":""}">
         <div class="hhead"><div class="plate" data-i="${esc((h.name||"?").charAt(0).toUpperCase())}"><div class="lbl">Häst</div><h2>${esc(h.name)}</h2></div>${pill}</div>
         <div class="riders">${riders}</div>
@@ -1551,8 +1602,15 @@ dialog{border-radius:12px;border:2px solid var(--rope);box-shadow:6px 6px 0 rgba
         ${list}
         ${canWrite?`<div class="hfoot"><button class="btn primary small" type="button" data-act="book" data-id="${h.id}">Boka ${esc(h.name)}</button></div>`:""}
       </article>`;
-    }).join("");
+    };
+    const ps=pads();
+    $("anl").hidden=!ps.length;
+    $("anlBoard").innerHTML=ps.map(card).join("");
+    board.innerHTML=sorted.length?sorted.map(card).join(""):'<p class="emptyday">Inga hästar tillagda än.</p>';
   }
+  $("anlBoard").addEventListener("click",e=>{const b=e.target.closest("button[data-act]");if(!b)return;
+    /* samma knappar som för hästarna */
+    $("board").dispatchEvent(new CustomEvent("padclick",{detail:b}));});
 
   /* ---------- events ---------- */
   $("days").addEventListener("click",e=>{
@@ -1563,8 +1621,7 @@ dialog{border-radius:12px;border:2px solid var(--rope);box-shadow:6px 6px 0 rgba
     confirmId=null;render();
   });
 
-  $("board").addEventListener("click",async e=>{
-    const b=e.target.closest("button[data-act]");if(!b)return;
+  async function boardClick(b){
     const act=b.dataset.act;
     if(act==="book") openBook(b.dataset.id);
     else if(act==="manage") openManage();
@@ -1576,9 +1633,11 @@ dialog{border-radius:12px;border:2px solid var(--rope);box-shadow:6px 6px 0 rgba
       catch(err){handleWriteErr(err)}
       confirmId=null;renderBoard();
     }
-  });
+  }
+  $("board").addEventListener("click",e=>{const b=e.target.closest("button[data-act]");if(b)boardClick(b)});
+  $("board").addEventListener("padclick",e=>boardClick(e.detail));
 
-  $("newBtn").onclick=()=>{if(!horses.length)openManage();else openBook(horses[0].id)};
+  $("newBtn").onclick=()=>{if(!horses.length)openManage();else openBook((realHorses()[0]||horses[0]).id)};
   $("manageBtn").onclick=openManage;
 
   /* ---------- booking dialog ---------- */
@@ -1589,8 +1648,40 @@ dialog{border-radius:12px;border:2px solid var(--rope);box-shadow:6px 6px 0 rgba
     if(keep&&rs.includes(keep))$("bRider").value=keep;
     $("otherWrap").hidden=$("bRider").value!=="__other";
   }
+  function padMode(){
+    const h=horses.find(x=>x.id===$("bHorse").value), p=isPad(h);
+    $("bookTitle").textContent=p?"Boka "+h.name.toLowerCase():"Boka häst";
+    $("bRiderLbl").textContent=p?"Vem bokar":"Ryttare";
+    $("pHorseWrap").hidden=!p;
+    if(p){const keep=$("pHorse").value;$("pHorse").innerHTML='<option value="">Ingen häst</option>'+realHorses().map(x=>`<option>${esc(x.name)}</option>`).join("");if(keep)$("pHorse").value=keep}
+    $("bSave").classList.toggle("padbtn",p);$("bSave").textContent=p?"Boka "+h.name.toLowerCase():"Boka";
+    $("bNote").placeholder=p?"t.ex. Longering, hoppträning":"t.ex. Dressyrlektion, uteritt";
+  }
+  function padBusy(pid,date,start,end){
+    if(!date||!start||!end||toMin(end)<=toMin(start))return null;
+    return bookings.find(b=>b.horseId===pid&&b.date===date&&toMin(start)<toMin(b.end)&&toMin(b.start)<toMin(end))||false;
+  }
+  function updateAlso(){
+    const h=horses.find(x=>x.id===$("bHorse").value), ps=pads();
+    const show=!!h&&!isPad(h)&&ps.length>0;
+    $("alsoWrap").hidden=!show; if(!show)return;
+    const date=$("bDate").value,start=$("bStart").value,end=$("bEnd").value;
+    const was=new Set([...$("alsoList").querySelectorAll("input:checked")].map(i=>i.value));
+    $("alsoList").innerHTML=ps.map(p=>{
+      const c=padBusy(p.id,date,start,end);
+      const st=c===null?'<span class="ast">Välj tid först</span>':c?`<span class="ast busy">Upptagen ${c.start}–${c.end} (${esc(c.rider)})</span>`:'<span class="ast free">Ledig</span>';
+      const dis=c!==false;
+      return `<label class="alsoitem${dis?" off":""}"><input type="checkbox" value="${p.id}"${dis?" disabled":""}${!dis&&was.has(p.id)?" checked":""}><span class="an">${esc(p.name)}</span>${st}</label>`;
+    }).join("");
+  }
+  ["bDate","bStart","bEnd"].forEach(id=>{$(id).addEventListener("input",updateAlso);$(id).addEventListener("change",updateAlso)});
   function openBook(hid){
-    $("bHorse").innerHTML=horses.map(h=>`<option value="${h.id}">${esc(h.name)}</option>`).join("");
+    $("alsoList").innerHTML="";
+    const ps=pads(),hs=realHorses();
+    $("bHorseLbl").textContent=ps.length?"Häst eller paddock":"Häst";
+    $("bHorse").innerHTML=(ps.length?`<optgroup label="Anläggning">${ps.map(h=>`<option value="${h.id}">${esc(h.name)}</option>`).join("")}</optgroup><optgroup label="Hästar">`:"")
+      +hs.map(h=>`<option value="${h.id}">${esc(h.name)}</option>`).join("")+(ps.length?"</optgroup>":"");
+    $("pHorse").value="";
     $("bHorse").value=hid;fillRiders(hid);
     $("bDate").value=selected;
     let s=selected===iso(new Date())?Math.ceil((nowMin()+1)/30)*30:17*60;
@@ -1598,11 +1689,11 @@ dialog{border-radius:12px;border:2px solid var(--rope);box-shadow:6px 6px 0 rgba
     $("bStart").value=pad(Math.floor(s/60))+":"+pad(s%60);
     $("bEnd").value=pad(Math.floor((s+60)/60))+":"+pad((s+60)%60);
     $("bNote").value="";$("bOther").value="";$("bErr").hidden=true;
-    updateSub();$("bookDlg").showModal();
+    padMode();updateSub();updateAlso();$("bookDlg").showModal();
   }
   function updateSub(){const h=horses.find(x=>x.id===$("bHorse").value);const d=$("bDate").value?fromIso($("bDate").value):null;
     $("bookSub").textContent=h&&d?`${h.name} · ${DOW[d.getDay()]} ${d.getDate()} ${MON[d.getMonth()]}`:""}
-  $("bHorse").onchange=()=>{fillRiders($("bHorse").value);updateSub()};
+  $("bHorse").onchange=()=>{fillRiders($("bHorse").value);padMode();updateSub();updateAlso()};
   $("bDate").onchange=updateSub;
   $("bRider").onchange=()=>{$("otherWrap").hidden=$("bRider").value!=="__other";if(!$("otherWrap").hidden)$("bOther").focus()};
   $("bCancel").onclick=()=>$("bookDlg").close();
@@ -1612,34 +1703,55 @@ dialog{border-radius:12px;border:2px solid var(--rope);box-shadow:6px 6px 0 rgba
     const horseId=$("bHorse").value,date=$("bDate").value,start=$("bStart").value,end=$("bEnd").value;
     const rider=($("bRider").value==="__other"?$("bOther").value:$("bRider").value).trim();
     const note=$("bNote").value.trim();
-    if(!rider)return err("Skriv vem som ska rida.");
+    const target=horses.find(x=>x.id===horseId), isP=isPad(target);
+    const withHorse=isP?$("pHorse").value:"";
+    if(!rider)return err(isP?"Skriv vem som bokar.":"Skriv vem som ska rida.");
     if(!date||!start||!end)return err("Fyll i datum och tider.");
     if(toMin(end)<=toMin(start))return err("Sluttiden måste vara efter starttiden.");
     const clash=bookings.find(b=>b.horseId===horseId&&b.date===date&&toMin(start)<toMin(b.end)&&toMin(b.start)<toMin(end));
-    if(clash)return err(`Hästen är redan bokad ${clash.start}–${clash.end} av ${clash.rider}. Välj en annan tid.`);
+    if(clash)return err(`${isP?target.name:"Hästen"} är redan bokad ${clash.start}–${clash.end} av ${clash.rider}. Välj en annan tid.`);
+    const alsoIds=isP?[]:[...$("alsoList").querySelectorAll("input:checked")].map(i=>i.value);
+    for(const pid of alsoIds){
+      const c=padBusy(pid,date,start,end), pn=(horses.find(x=>x.id===pid)||{}).name||"Paddocken";
+      if(c)return err(`${pn} är upptagen ${c.start}–${c.end} av ${c.rider}. Bocka ur den eller välj en annan tid.`);
+    }
     $("bSave").disabled=true;
+    const made=[];
     try{
-      await db.collection("bookings").add({horseId,date,start,end,rider,note,createdAt:new Date().toISOString()});
+      for(const pid of alsoIds){
+        const r=await db.collection("bookings").add({horseId:pid,date,start,end,rider,note,withHorse:target?target.name:"",createdAt:new Date().toISOString()});
+        made.push(r.id);
+      }
+      await db.collection("bookings").add({horseId,date,start,end,rider,note,withHorse,createdAt:new Date().toISOString()});
       $("bookDlg").close();selected=date;
       const sd=fromIso(date);viewMonth=new Date(sd.getFullYear(),sd.getMonth(),1);
-      render();toast("Bokat!");
-    }catch(x){handleWriteErr(x,err)}
+      render();toast(alsoIds.length?"Bokat, även "+alsoIds.map(id=>((horses.find(x=>x.id===id)||{}).name||"paddocken").toLowerCase()).join(" och ")+"!":"Bokat!");
+    }catch(x){
+      /* hästen gick inte att boka: ta bort paddockbokningen igen så inget blir halvbokat */
+      for(const id of made){try{await db.collection("bookings").doc(id).delete()}catch(_){}}
+      if(x&&x.code==="booking_clash"&&alsoIds.length&&!made.length) err("Paddocken hann bli bokad av någon annan. Bocka ur den eller välj en annan tid.");
+      else handleWriteErr(x,err);
+      updateAlso();
+    }
     $("bSave").disabled=false;
   });
 
   /* ---------- manage horses ---------- */
   function openManage(){renderManage();resetHorseForm();$("manageDlg").showModal()}
   function renderManage(){
-    $("mList").innerHTML=horses.length?horses.map(h=>`<li><span class="n"><b>${esc(h.name)}</b><span>${esc((h.riders||[]).join(", ")||"Inga ryttare")}</span></span>
+    const order=pads().concat(realHorses());
+    $("mList").innerHTML=order.length?order.map(h=>`<li><span class="n"><b>${esc(h.name)}</b><span>${isPad(h)?"Paddock":esc((h.riders||[]).join(", ")||"Inga ryttare")}</span></span>
       <span style="display:flex;gap:6px;flex:0 0 auto">${confirmId==="h:"+h.id
         ?`<button class="btn small danger" type="button" data-m="del-yes" data-id="${h.id}">Ta bort</button><button class="btn small" type="button" data-m="del-no">Nej</button>`
         :`<button class="btn small" type="button" data-m="edit" data-id="${h.id}">Ändra</button><button class="btn small" type="button" data-m="del" data-id="${h.id}" aria-label="Ta bort ${esc(h.name)}">✕</button>`}</span></li>`).join("")
       :'<li><span class="n"><span>Inga hästar ännu.</span></span></li>';
   }
-  function resetHorseForm(){editHorseId=null;$("mName").value="";$("mRiders").value="";$("mSave").textContent="Lägg till häst";$("mReset").hidden=true;$("mErr").hidden=true}
+  function kindMode(){const p=$("mKind").value==="paddock";const w=$("rpickWrap");if(w)w.hidden=p;$("mName").placeholder=p?"t.ex. Paddocken":"t.ex. Bamse";if(!editHorseId)$("mSave").textContent=p?"Lägg till paddock":"Lägg till häst"}
+  $("mKind").onchange=kindMode;
+  function resetHorseForm(){editHorseId=null;$("mKind").value="horse";$("mName").value="";$("mRiders").value="";$("mSave").textContent="Lägg till häst";$("mReset").hidden=true;$("mErr").hidden=true;kindMode()}
   $("mList").addEventListener("click",async e=>{
     const b=e.target.closest("button[data-m]");if(!b)return;const id=b.dataset.id,h=horses.find(x=>x.id===id);
-    if(b.dataset.m==="edit"){editHorseId=id;$("mName").value=h.name;$("mRiders").value=(h.riders||[]).join(", ");$("mSave").textContent="Spara ändring";$("mReset").hidden=false;$("mName").focus()}
+    if(b.dataset.m==="edit"){editHorseId=id;$("mKind").value=isPad(h)?"paddock":"horse";$("mName").value=h.name;$("mRiders").value=(h.riders||[]).join(", ");$("mSave").textContent="Spara ändring";$("mReset").hidden=false;kindMode();$("mName").focus()}
     else if(b.dataset.m==="del"){confirmId="h:"+id;renderManage()}
     else if(b.dataset.m==="del-no"){confirmId=null;renderManage()}
     else if(b.dataset.m==="del-yes"){
@@ -1657,13 +1769,14 @@ dialog{border-radius:12px;border:2px solid var(--rope);box-shadow:6px 6px 0 rgba
   $("mForm").addEventListener("submit",async e=>{
     e.preventDefault();
     const name=$("mName").value.trim();
-    const riders=[...new Set($("mRiders").value.split(",").map(s=>s.trim()).filter(Boolean))];
-    if(!name){$("mErr").textContent="Skriv hästens namn.";$("mErr").hidden=false;return}
-    if(horses.some(h=>h.name.toLowerCase()===name.toLowerCase()&&h.id!==editHorseId)){$("mErr").textContent="Det finns redan en häst med det namnet.";$("mErr").hidden=false;return}
+    const kind=$("mKind").value==="paddock"?"paddock":"horse";
+    const riders=kind==="paddock"?[]:[...new Set($("mRiders").value.split(",").map(s=>s.trim()).filter(Boolean))];
+    if(!name){$("mErr").textContent="Skriv ett namn.";$("mErr").hidden=false;return}
+    if(horses.some(h=>h.name.toLowerCase()===name.toLowerCase()&&h.id!==editHorseId)){$("mErr").textContent="Det finns redan något med det namnet.";$("mErr").hidden=false;return}
     $("mSave").disabled=true;
     try{
-      if(editHorseId) await db.collection("horses").doc(editHorseId).update({name,riders});
-      else await db.collection("horses").add({name,riders});
+      if(editHorseId) await db.collection("horses").doc(editHorseId).update({name,riders,kind});
+      else await db.collection("horses").add({name,riders,kind});
       toast(editHorseId?"Ändringen är sparad":`${name} är tillagd`);resetHorseForm();
     }catch(x){handleWriteErr(x,m=>{$("mErr").textContent=m;$("mErr").hidden=false})}
     $("mSave").disabled=false;
