@@ -1514,7 +1514,13 @@ dialog{border-radius:12px;border:2px solid var(--rope);box-shadow:6px 6px 0 rgba
     const isToday=selected===iso(new Date()), nm=nowMin();
     const span=(DAY_END-DAY_START)*60;
     const pct=m=>Math.max(0,Math.min(100,(m-DAY_START*60)/span*100));
-    board.innerHTML=horses.map(h=>{
+    /* hästar med bokningar den valda dagen först, sedan resten; båda grupperna i bokstavsordning */
+    const byName=(x,y)=>String(x.name||"").localeCompare(String(y.name||""),"sv",{sensitivity:"base"});
+    const sorted=horses.slice().sort((x,y)=>{
+      const bx=dayBookings(x.id).length?0:1, by=dayBookings(y.id).length?0:1;
+      return bx-by||byName(x,y);
+    });
+    board.innerHTML=sorted.map(h=>{
       const bs=dayBookings(h.id);
       const live=isToday?bs.find(b=>toMin(b.start)<=nm&&nm<toMin(b.end)):null;
       let pill;
@@ -2288,5 +2294,123 @@ body.admin-open{overflow:hidden}
   </div>
 </section>
 
+<script>
+window.STALL_JUL = ["ljus", "luva"];
+/* Stallboken Eggebyberg – julpynt. Syns 1 december – 6 januari. */
+(function(){
+  const VAL = window.STALL_JUL || ["ljus", "luva"];   // ljus, slinga, luva, sno, nedrakning
+  const now = window.__julDate ? new Date(window.__julDate) : new Date();
+  const m = now.getMonth(), day = now.getDate();
+  if(!(m === 11 || (m === 0 && day <= 6))) return;
+  const on = k => VAL.includes(k);
+
+  /* antal tända adventsljus */
+  function adventLit(){
+    const y = m === 0 ? now.getFullYear() - 1 : now.getFullYear();
+    const xmas = new Date(y, 11, 25);
+    const fourth = new Date(y, 11, 25 - (xmas.getDay() === 0 ? 7 : xmas.getDay()));
+    const t = new Date(now.getFullYear(), m, day);
+    let lit = 0;
+    for(let k = 0; k < 4; k++){ const a = new Date(fourth); a.setDate(fourth.getDate() - (3 - k) * 7); if(t >= a) lit = k + 1; }
+    return lit;
+  }
+
+  const css = `
+  .jul-ljus{display:inline-flex;align-items:flex-end;gap:3px;margin-left:10px;vertical-align:-2px;height:.9em}
+  .jul-ljus i{position:relative;display:block;width:6px;height:15px;border-radius:2px 2px 1px 1px;background:#f6ecd6;box-shadow:inset -2px 0 0 rgba(94,58,34,.12)}
+  .jul-ljus i.lit::before{content:"";position:absolute;left:50%;bottom:100%;width:5px;height:8px;margin-left:-2.5px;border-radius:50% 50% 50% 50%/60% 60% 40% 40%;
+    background:radial-gradient(circle at 50% 70%,#fff6b0 0 25%,#f5a524 60%,#e0621b 100%);box-shadow:0 0 6px 2px rgba(245,165,36,.55);animation:jul-flame 1.6s ease-in-out infinite alternate;transform-origin:50% 100%}
+  .jul-ljus i:nth-child(2).lit::before{animation-delay:.4s}.jul-ljus i:nth-child(3).lit::before{animation-delay:.9s}.jul-ljus i:nth-child(4).lit::before{animation-delay:.2s}
+  .jul-ljus::after{content:"";position:absolute}
+  .jul-ljus-wrap{display:inline-flex;flex-direction:column;align-items:center;vertical-align:-1px;margin-right:12px}
+  .brand h1.jul-har-ljus::before{display:none!important}
+  .jul-ljus-wrap .jul-ljus{margin:0}
+  .jul-ljus-wrap b{display:block;width:100%;height:4px;margin-top:1px;border-radius:2px;background:var(--leather)}
+  @keyframes jul-flame{0%{transform:scale(1,1) rotate(-2deg)}50%{transform:scale(.92,1.08) rotate(2deg)}100%{transform:scale(1.04,.95) rotate(-1deg)}}
+
+  body header.top.jul-slinga,body.authed header.top.jul-slinga{border-bottom:none;position:relative;padding-bottom:30px}
+  .jul-slingan{position:absolute;left:0;right:0;bottom:2px;height:22px;pointer-events:none}
+  .jul-slingan svg{width:100%;height:22px;display:block;overflow:visible}
+  .jul-slingan .bulb{animation:jul-twinkle 2.4s ease-in-out infinite}
+  @keyframes jul-twinkle{0%,100%{opacity:1}50%{opacity:.35}}
+
+  .plate.jul-luva{position:relative}
+  .plate.jul-luva::after{content:"";position:absolute;left:-6px;top:-19px;width:40px;height:30px;transform:rotate(-18deg);pointer-events:none;
+    background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 30'%3E%3Cpath d='M5 22 C9 8 20 2 31 6 C27 9 26 14 27 20 Z' fill='%23c0392b'/%3E%3Ccircle cx='33' cy='7' r='4.2' fill='%23fffaf0' stroke='%23e3d6bf' stroke-width='.8'/%3E%3Crect x='2' y='19' width='29' height='7' rx='3.5' fill='%23fffaf0' stroke='%23e3d6bf' stroke-width='.8'/%3E%3C/svg%3E") no-repeat center/contain}
+
+  .jul-sno{position:fixed;left:0;right:0;top:0;height:170px;pointer-events:none;z-index:4;overflow:hidden}
+  .jul-sno span{position:absolute;top:-10px;color:#fff;text-shadow:0 0 2px rgba(94,58,34,.35);animation:jul-fall linear infinite;font-size:12px;opacity:.9}
+  @keyframes jul-fall{to{transform:translate(var(--dx),180px) rotate(200deg);opacity:0}}
+
+  .jul-ned{margin-top:6px;display:inline-flex;align-items:center;gap:5px;border:1.5px solid #b7322a;color:#b7322a;background:var(--surface);border-radius:999px;padding:3px 10px;font-weight:700;font-size:13px;white-space:nowrap;line-height:1.2}
+  @media (max-width:640px){.jul-ned{font-size:12px;padding:2px 8px}}
+  @media (prefers-reduced-motion:reduce){.jul-ljus i.lit::before,.jul-slingan .bulb{animation:none}.jul-sno{display:none}}
+  `;
+
+  function start(){
+    const st = document.createElement("style"); st.textContent = css; document.head.appendChild(st);
+    const header = document.querySelector(".wrap header.top");
+
+    if(on("ljus")){
+      const h1 = document.querySelector(".wrap .brand h1");
+      if(h1){
+        const lit = adventLit();
+        const w = document.createElement("span");
+        w.className = "jul-ljus-wrap";
+        w.title = lit ? `${lit}:a advent` : "Advent";
+        w.setAttribute("aria-label", w.title);
+        w.innerHTML = '<span class="jul-ljus">' + [1,2,3,4].map(k => `<i class="${k <= lit ? "lit" : ""}"></i>`).join("") + "</span><b></b>";
+        h1.classList.add("jul-har-ljus");
+        h1.prepend(w);
+      }
+    }
+    if(on("slinga") && header){
+      header.classList.add("jul-slinga");
+      const g = document.createElement("div"); g.className = "jul-slingan"; g.setAttribute("aria-hidden", "true");
+      const colors = ["#c0392b", "#2e7d4f", "#d4a017", "#c0392b", "#2e7d4f", "#d4a017"];
+      let bulbs = "";
+      const n = 26;
+      for(let i = 0; i <= n; i++){
+        const x = (i / n) * 100, y = 6 + 6 * Math.sin((i / n) * Math.PI * 6) ** 2;
+        bulbs += `<g class="bulb" style="animation-delay:${(i % 5) * .45}s"><rect x="${x - .45}%" y="${y - 2}" width="0.9%" height="4" fill="#5e3a22"/><ellipse cx="${x}%" cy="${y + 6}" rx="0.55%" ry="5" fill="${colors[i % colors.length]}"/></g>`;
+      }
+      let path = "";
+      for(let i = 0; i <= 120; i++){ const x = i / 120 * 100, y = 6 + 6 * Math.sin((i / 120) * Math.PI * 6) ** 2; path += (i ? " L" : "M") + x + " " + y; }
+      g.innerHTML = `<svg viewBox="0 0 100 22" preserveAspectRatio="none"><path d="${path}" fill="none" stroke="#5e3a22" stroke-width="1.2" vector-effect="non-scaling-stroke"/></svg><svg style="position:absolute;inset:0" width="100%" height="22">${bulbs}</svg>`;
+      header.appendChild(g);
+    }
+    if(on("luva")){
+      const mark = () => document.querySelectorAll(".plate").forEach(p => p.classList.add("jul-luva"));
+      mark();
+      const board = document.getElementById("board");
+      if(board) new MutationObserver(mark).observe(board, {childList:true, subtree:true});
+    }
+    if(on("sno")){
+      const s = document.createElement("div"); s.className = "jul-sno"; s.setAttribute("aria-hidden", "true");
+      for(let i = 0; i < 18; i++){
+        const f = document.createElement("span"); f.textContent = "❄";
+        f.style.left = (Math.random() * 100) + "%";
+        f.style.fontSize = (8 + Math.random() * 8) + "px";
+        f.style.animationDuration = (6 + Math.random() * 6) + "s";
+        f.style.animationDelay = (-Math.random() * 10) + "s";
+        f.style.setProperty("--dx", (Math.random() * 40 - 20) + "px");
+        s.appendChild(f);
+      }
+      document.body.appendChild(s);
+    }
+    if(on("nedrakning")){
+      const brand = document.querySelector(".wrap .brand");
+      if(brand){
+        const e = document.createElement("span"); e.className = "jul-ned";
+        const eve = new Date(now.getFullYear(), 11, 24), t = new Date(now.getFullYear(), m, day);
+        const left = Math.round((eve - t) / 864e5);
+        e.textContent = m === 11 && left > 0 ? `🎄 ${left} ${left === 1 ? "dag" : "dagar"} till jul` : (m === 11 && left >= -1 ? "🎄 God jul!" : "🎆 Gott nytt år!");
+        const box = document.createElement("div"); box.appendChild(e); brand.appendChild(box);
+      }
+    }
+  }
+  if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
+})();
+</script>
 </body>
 </html>
